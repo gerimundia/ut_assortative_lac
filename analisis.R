@@ -21,7 +21,7 @@ datos %>%
 
 datos %>% 
   filter(unida==1) %>% 
-  group_by(cohorte) %>% 
+  group_by(ocupacion2) %>% 
   summarise(promedio=wtd.mean(tss_grangrupo_tnr, 
                               weights = wper,
                               na.rm=T))
@@ -72,7 +72,7 @@ datos %>%
 
 
 # Modelo sin seleccion -----
-modelo <- tss_grangrupo_tnr ~ homogamia + cohorte + as.factor(educacion1) + 
+modelo <- tss_grangrupo_tnr ~ homogamia + as.factor(educacion1) + 
   ocupacion1 + ocupacion2 + tipounion + menores18 + difetaria
 
 modelo0 <- glm(formula = modelo, 
@@ -202,12 +202,9 @@ pred <- predict(modelo0,
 pred_df <- data.frame(
   homogamia = unique(datos[datos$unida==1, ]$homogamy),
   fit = pred$fit,
-  se = pred$se.fit
-) %>%
-  mutate(
-    ci_low = fit - 1.96 * se,
-    ci_high = fit + 1.96 * se
-  )
+  se = pred$se.fit) %>%    
+mutate(ci_low = fit - 1.96 * se,
+       ci_high = fit + 1.96 * se)
 
 pred_df
 
@@ -242,44 +239,52 @@ ggsave(filename = "figure1.jpg",
   units = "cm", dpi = 300)
 
 ## Figure 2 ----
+categorias_homogamia = levels(svy_design_unidas$variables$homogamia)
+primera_educacion = as.factor(4)
+primera_ocupacion1 = 0
+primera_ocupacion2 = 0
+primera_tipounion = levels(svy_design_unidas$variables$tipounion)[1]
+primera_menores18 = levels(svy_design_unidas$variables$menores18)[1]
+media_difetaria = mean(svy_design_unidas$variables$difetaria, na.rm = TRUE)
+media_mills = mean(svy_design_unidas$variables$mills, na.rm = TRUE)
+
 valores <- data.frame(
-  homogamia = levels(svy_design_unidas$variables$homogamia),
-  educacion1 = as.factor(4),
-  ocupacion1 = 0,
-  ocupacion2 = 0,
-  tipounion = levels(svy_design_unidas$variables$tipounion)[1],
-  menores18 = levels(svy_design_unidas$variables$menores18)[1],
-  difetaria = mean(svy_design_unidas$variables$difetaria, na.rm = TRUE),
-  mills = mean(svy_design_unidas$variables$mills, na.rm = TRUE))
+  homogamia = factor(categorias_homogamia, levels = levels(svy_design_unidas$variables$homogamia)),
+  educacion1 = factor(rep(primera_educacion, length(categorias_homogamia)), 
+                      levels = as.factor(c(1:4))),
+  ocupacion1 = factor(rep(primera_ocupacion1, length(categorias_homogamia)), 
+                      levels = as.factor(c(0,1))),
+  ocupacion2 = factor(rep(primera_ocupacion2, length(categorias_homogamia)), 
+                      levels = as.factor(c(0,1))),
+  tipounion = factor(rep(primera_tipounion, length(categorias_homogamia)), 
+                     levels = levels(svy_design_unidas$variables$tipounion)),
+  menores18 = factor(rep(primera_menores18, length(categorias_homogamia)), 
+                     levels = levels(svy_design_unidas$variables$menores18)),
+  difetaria = media_difetaria,
+  mills = media_mills)
 
-# Obtener predicciones con errores estándar
-predicciones <- predict(modelo2, newdata = newdata, se.fit = TRUE)
+predicciones <- as.data.frame(predict(modelo2, newdata = valores, type = "response"))
 
-# Crear dataframe con resultados
-resultados <- data.frame(
+pred_df <- data.frame(
   homogamia = categorias_homogamia,
-  prediccion = predicciones$fit,
-  error_estandar = predicciones$se.fit,
-  limite_inferior = predicciones$fit - 1.96 * predicciones$se.fit,
-  limite_superior = predicciones$fit + 1.96 * predicciones$se.fit
-)
+  fit = predicciones$response,
+  se = predicciones$SE) %>% 
+  mutate(ci_low = fit - 1.96 * se,
+         ci_high = fit + 1.96 * se)
 
-# Crear gráfico
-ggplot(resultados, aes(x = homogamia, y = prediccion)) +
-  geom_bar(stat = "identity", fill = "steelblue", alpha = 0.7) +
-  geom_errorbar(aes(ymin = limite_inferior, ymax = limite_superior),
-                width = 0.2, size = 0.8) +
-  labs(
-    title = "Predicciones de TSS por Categoría de Homogamia",
-    subtitle = "Con intervalos de confianza del 95%",
-    x = "Categoría de Homogamia",
-    y = "TSS predicho (horas)"
-  ) +
+ggplot(pred_df) +
+  geom_point(aes(x = homogamia, y = fit), colour="deepskyblue4", size=5) +
+  geom_errorbar(aes(x = homogamia, y = fit,
+                    ymin = ci_low, ymax = ci_high),
+                width = 0.2, linewidth = 0.8, colour="grey20") +
+  ylim(100,300) + 
+  labs(x = NULL, y = "Time allocated for unpaid work") +
   theme_minimal() +
-  theme(
-    plot.title = element_text(face = "bold", size = 14),
-    plot.subtitle = element_text(size = 10),
-    axis.text.x = element_text(size = 10),
-    axis.text.y = element_text(size = 10)
-  )
+  theme(axis.text = element_text(size=10),
+        axis.title = element_text(size=11, colour="gray10"),
+        axis.title.y = element_text(margin = margin(t = 0, r = 15, b = 0, l = 0)))
 
+ggsave(filename = "figure2.jpg", 
+       plot = last_plot(), 
+       width = 13, height = 10, 
+       units = "cm", dpi = 300)
