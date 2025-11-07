@@ -3,7 +3,7 @@ rm(list=ls())
 gc()
 
 pacman::p_load(sampleSelection, dplyr, ggplot2, stargazer, 
-               questionr, survey)
+               questionr, survey, car)
 options(scipen=999)
 
 rutadatos <- "C:/Users/gerim/OneDrive - El Colegio de México A.C/Articulos/UT y AM Argentina/"
@@ -97,7 +97,7 @@ summary(modelo0)
 
 # La funcion selection no soporta pesos. 
 
-# Modelo de seleccion manual. 
+## Modelo de seleccion manual ----
 datos$unida <- as.integer(datos$unida)
 
 svy_design <- svydesign(
@@ -114,9 +114,12 @@ modelo_seleccion <- svyglm(
 
 summary(modelo_seleccion)
 
+## Modelo 2da etapa ----
+
 # Inverse Mills ratio
 datos$xb <- predict(modelo_seleccion, type = "link")
 datos$mills <- dnorm(datos$xb) / pnorm(datos$xb)
+summary(datos$mills)
 
 datos_unidas <- subset(datos, unida == 1)
 
@@ -125,19 +128,51 @@ svy_design_unidas <- svydesign(
   weights = ~wper,
   data = datos_unidas)
 
+### Modelo 2da etapa 1 ----
 modelo1 <- svyglm(
   tss_grangrupo_tnr ~ homogamia + cohorte + as.factor(educacion1) + 
   ocupacion1 + ocupacion2 + tipounion + menores18 + difetaria + mills,
   design = svy_design_unidas
 )
 
-# Inverse Mills ratio is not statistically different from zero --- not selection bias.
-
 summary(modelo1)
+# Inverse Mills ratio is not statistically different 
+# from zero --- not selection bias.
+
+vif(modelo1)
 
 
+### Modelo 2da etapa 2 ----
+modelo2 <- svyglm(
+  tss_grangrupo_tnr ~ homogamia + as.factor(educacion1) + 
+    ocupacion1 + ocupacion2 + tipounion + menores18 + difetaria + mills,
+  design = svy_design_unidas
+)
 
-# Graficos----
+summary(modelo2)
+# Inverse Mills ratio is not statistically different 
+# from zero --- not selection bias.
+
+vif(modelo2)
+
+
+### Modelo 2da etapa baseline ----
+modelobase <- svyglm(
+  tss_grangrupo_tnr ~ homogamia + mills,
+  design = svy_design_unidas
+)
+
+summary(modelobase)
+# Inverse Mills ratio is not statistically different 
+# from zero --- not selection bias.
+
+vif(modelobase)
+
+
+# Graficos ----
+
+## Figure 1 ----
+
 datos %>% 
   filter(unida==1) %>% 
   group_by(homogamia) %>% 
@@ -206,6 +241,45 @@ ggsave(filename = "figure1.jpg",
   width = 13, height = 10, 
   units = "cm", dpi = 300)
 
+## Figure 2 ----
+valores <- data.frame(
+  homogamia = levels(svy_design_unidas$variables$homogamia),
+  educacion1 = as.factor(4),
+  ocupacion1 = 0,
+  ocupacion2 = 0,
+  tipounion = levels(svy_design_unidas$variables$tipounion)[1],
+  menores18 = levels(svy_design_unidas$variables$menores18)[1],
+  difetaria = mean(svy_design_unidas$variables$difetaria, na.rm = TRUE),
+  mills = mean(svy_design_unidas$variables$mills, na.rm = TRUE))
 
+# Obtener predicciones con errores estándar
+predicciones <- predict(modelo2, newdata = newdata, se.fit = TRUE)
 
+# Crear dataframe con resultados
+resultados <- data.frame(
+  homogamia = categorias_homogamia,
+  prediccion = predicciones$fit,
+  error_estandar = predicciones$se.fit,
+  limite_inferior = predicciones$fit - 1.96 * predicciones$se.fit,
+  limite_superior = predicciones$fit + 1.96 * predicciones$se.fit
+)
+
+# Crear gráfico
+ggplot(resultados, aes(x = homogamia, y = prediccion)) +
+  geom_bar(stat = "identity", fill = "steelblue", alpha = 0.7) +
+  geom_errorbar(aes(ymin = limite_inferior, ymax = limite_superior),
+                width = 0.2, size = 0.8) +
+  labs(
+    title = "Predicciones de TSS por Categoría de Homogamia",
+    subtitle = "Con intervalos de confianza del 95%",
+    x = "Categoría de Homogamia",
+    y = "TSS predicho (horas)"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(face = "bold", size = 14),
+    plot.subtitle = element_text(size = 10),
+    axis.text.x = element_text(size = 10),
+    axis.text.y = element_text(size = 10)
+  )
 
