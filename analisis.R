@@ -144,7 +144,7 @@ vif(modelo1)
 
 ### Modelo 2da etapa 2 ----
 modelo2 <- svyglm(
-  tss_grangrupo_tnr ~ homogamia + as.factor(educacion1) + 
+  tss_grangrupo_tnr ~ homogamy + as.factor(educacion1) + 
     ocupacion1 + ocupacion2 + tipounion + menores18 + difetaria + mills,
   design = svy_design_unidas
 )
@@ -239,7 +239,7 @@ ggsave(filename = "figure1.jpg",
   units = "cm", dpi = 300)
 
 ## Figure 2 ----
-categorias_homogamia = levels(svy_design_unidas$variables$homogamia)
+categorias_homogamia = levels(svy_design_unidas$variables$homogamy)
 primera_educacion = as.factor(4)
 primera_ocupacion1 = 0
 primera_ocupacion2 = 0
@@ -249,7 +249,7 @@ media_difetaria = mean(svy_design_unidas$variables$difetaria, na.rm = TRUE)
 media_mills = mean(svy_design_unidas$variables$mills, na.rm = TRUE)
 
 valores <- data.frame(
-  homogamia = factor(categorias_homogamia, levels = levels(svy_design_unidas$variables$homogamia)),
+  homogamy = factor(categorias_homogamia, levels = levels(svy_design_unidas$variables$homogamy)),
   educacion1 = factor(rep(primera_educacion, length(categorias_homogamia)), 
                       levels = as.factor(c(1:4))),
   ocupacion1 = factor(rep(primera_ocupacion1, length(categorias_homogamia)), 
@@ -288,3 +288,73 @@ ggsave(filename = "figure2.jpg",
        plot = last_plot(), 
        width = 13, height = 10, 
        units = "cm", dpi = 300)
+
+# Time for unpaid work by educational homogamy for highly educated married women 
+# (with incomplete university education or more), employed, with no children in 
+# the household, whose partner is also employed and have a mean spousal age gap. 
+
+
+# MODELO 2 -----
+
+summary(svyglm(tss_grangrupo_tnr ~ as.factor(educacion1),
+  design = svy_design_unidas))
+
+## Modelo de seleccion manual ----
+datos$unida <- as.integer(datos$unida)
+
+svy_design <- svydesign(
+  weights = ~wper, 
+  ids = ~1,
+  data = datos
+)
+
+modelo_seleccion <- svyglm(
+  unida ~ as.factor(educacion1),
+  design = svy_design,
+  family = binomial(link = "probit")
+)
+
+summary(modelo_seleccion)
+
+## Modelo 2da etapa ----
+
+# Inverse Mills ratio
+datos$xb <- predict(modelo_seleccion, type = "link")
+datos$mills <- dnorm(datos$xb) / pnorm(datos$xb)
+summary(datos$mills)
+
+datos_unidas <- subset(datos, unida == 1)
+
+svy_design_unidas <- svydesign(
+  id = ~1,
+  weights = ~wper,
+  data = datos_unidas)
+
+### Modelo 2da etapa 1 ----
+modelo2 <- svyglm(
+  tss_grangrupo_tnr ~ homogamia + cohorte + 
+    ocupacion1 + ocupacion2 + tipounion + 
+    menores18 + difetaria + mills,
+  design = svy_design_unidas
+)
+
+summary(modelo2)
+# Inverse Mills ratio is not statistically different 
+# from zero --- not selection bias.
+
+vif(modelo1)
+
+
+### Modelo 2da etapa 2 ----
+modelo2 <- svyglm(
+  tss_grangrupo_tnr ~ homogamy + as.factor(educacion1) + 
+    ocupacion1 + ocupacion2 + tipounion + menores18 + difetaria + mills,
+  design = svy_design_unidas
+)
+
+summary(modelo2)
+# Inverse Mills ratio is not statistically different 
+# from zero --- not selection bias.
+
+vif(modelo2)
+
