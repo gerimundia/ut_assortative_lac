@@ -208,15 +208,22 @@ mutate(ci_low = fit - 1.96 * se,
 
 pred_df
 
+# En espaniol
+pred_df$homo <- NA_character_
+pred_df$homo[pred_df$homogamia == "Homogamy"] <- "Homogamia"
+pred_df$homo[pred_df$homogamia == "Hypergamy"] <- "Hipergamia"
+pred_df$homo[pred_df$homogamia == "Hypogamy"] <- "Hipogamia"
+
 ggplot(pred_df) +
-  geom_col(aes(x = homogamia, y = fit), fill = "orange2") + 
-  geom_text(aes(x = homogamia, y = 30,
+  geom_col(aes(x = homo, y = fit), fill = "orange2") + 
+  geom_text(aes(x = homo, y = 30,
                 label=as.character(round(fit,0))), 
             size = 3.5) + 
-  geom_errorbar(aes(x = homogamia, y = fit,
+  geom_errorbar(aes(x = homo, y = fit,
                     ymin = ci_low, ymax = ci_high), 
                 width = 0.2, colour = "black") + 
-  labs(x = NULL, y = "Time allocated for unpaid work") +
+  # labs(x = NULL, y = "Time allocated for unpaid work") +
+  labs(x = NULL, y = "Tiempo de trabajo no remunerado") +
   ylim(0,400) +
   theme_minimal() +
   theme(axis.text = element_text(size=10),
@@ -233,7 +240,9 @@ ggplot(pred_df) +
 # 
 # cm_to_pixels(13, 102)
 
-ggsave(filename = "figure1.jpg", 
+ggsave(
+  # filename = "figure1.jpg",
+  filename = "grafico1.jpg", 
   plot = last_plot(), 
   width = 13, height = 10, 
   units = "cm", dpi = 300)
